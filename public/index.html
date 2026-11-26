@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f8fa">
+  <meta name="description" content="Track live flights and boats on OpenStreetMap, with shared backend follows and observed paths.">
+  <title>Waypoint — Flights &amp; boats</title>
+  <script src="/js/theme.js"></script>
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="/css/styles.css">
+  <script src="/vendor/leaflet/leaflet.js" defer></script>
+  <script src="/js/app.js" type="module"></script>
+</head>
+<body>
+  <svg class="svg-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+    <symbol id="i-plane" viewBox="0 0 24 24"><path d="m21 3-6 18-4-8-8-4 18-6Z"/><path d="m11 13 5-5"/></symbol>
+    <symbol id="i-boat" viewBox="0 0 24 24"><path d="M12 3v11M7 6h10v7M3 15l9-4 9 4-3 6H6l-3-6ZM3 22l3-1 3 1 3-1 3 1 3-1 3 1"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 6.1A8 8 0 0 1 20 12M4 12a8 8 0 0 0 13.9 5.9"/></symbol>
+    <symbol id="i-crosshair" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-5-5 5 5-5 5"/></symbol>
+    <symbol id="i-airport" viewBox="0 0 24 24"><path d="M5 21V8h14v13M3 21h18M9 8V3h6v5M9 12h1m4 0h1m-6 4h1m4 0h1m-3 5v-3M7 3h10"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13Z"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v1"/></symbol>
+  </defs></svg>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Waypoint home"><span class="brand-icon"><svg><use href="#i-plane"/></svg></span><span>waypoint<span class="brand-dot">.</span></span></a>
+    <div class="header-title"><span class="header-divider"></span> A little perspective on the skies.</div>
+    <div class="header-right"><span class="live-badge" id="live-badge"><span class="status-dot"></span><span id="live-label">CONNECTING</span></span><time id="utc-clock" aria-label="Current UTC time">--:--:-- UTC</time><button id="theme-toggle" class="icon-button" title="Switch to dark mode" aria-label="Switch to dark mode" aria-pressed="false"><svg class="theme-moon" aria-hidden="true"><use href="#i-moon"/></svg><svg class="theme-sun" aria-hidden="true"><use href="#i-sun"/></svg></button><button id="about-button" class="icon-button" title="About the data" aria-label="About the data"><svg><use href="#i-info"/></svg></button></div>
+  </header>
+  <main class="workspace">
+    <aside class="sidebar" aria-label="Transport explorer">
+      <div class="transport-modes" role="group" aria-label="Transport mode"><button id="mode-aircraft" class="filter active" aria-pressed="true">Flights</button><button id="mode-boats" class="filter" aria-pressed="false">Boats</button></div>
+      <div id="flight-panel" class="flight-panel">
+      <div class="sidebar-heading"><div class="eyebrow">THE WORLD, IN MOTION</div><h1>Explore the skies<span>.</span></h1><p>Find one flight. Follow its aircraft.</p></div>
+      <div class="tracking-modes" role="group" aria-label="Tracking mode"><button id="tracking-personal" class="filter active" aria-pressed="true">My flight</button><button id="tracking-explore" class="filter" aria-pressed="false">Explore all</button><button id="tracking-followed" class="filter" aria-pressed="false" hidden>Followed flights</button></div>
+      <section class="trip-finder" id="trip-finder" aria-label="Find your flight">
+        <form id="trip-form"><label for="trip-kind">FIND YOUR FLIGHT</label><select id="trip-kind"><option value="route">Flight number</option><option value="callsign">Radio callsign</option><option value="registration">Aircraft registration</option><option value="hex">ICAO address</option></select><label class="trip-input-label" for="trip-query">Flight or aircraft identifier</label><div class="trip-input"><input id="trip-query" required maxlength="24" placeholder="e.g. BA123" autocomplete="off" spellcheck="false"><button type="submit">Find flight</button></div></form>
+        <p class="trip-note">Tracking automatically saves a shared backend follow and records its observed path, even when every browser is closed. Refreshing restores your followed flight. A known registration can show its current leg; future assignments and delay predictions are unavailable.</p>
+        <div id="trip-result" aria-live="polite" hidden></div>
+        <p id="trip-watch-status" role="status" hidden></p><button id="save-followed" class="follow-button" hidden>Retry saving to followed flights</button><p id="followed-save-status" class="trip-note" role="status" hidden></p><button id="trip-stop" class="text-button" hidden>Stop tracking</button>
+      </section>
+      <section id="followed-panel" class="followed-panel" aria-label="Shared followed flights" hidden>
+        <div class="followed-heading">
+          <h2>Followed flights</h2>
+          <button id="followed-show-all" class="text-button">Show all aircraft</button>
+          <button id="followed-refresh" class="icon-button" aria-label="Refresh followed flights" title="Refresh followed flights"><svg><use href="#i-refresh"/></svg></button>
+
+          <button id="followed-focus-theme" type="button" class="text-button" title="Switch theme" aria-label="Switch theme" hidden>Theme</button>
+        </div>
+        <p id="followed-focus-status" role="status" aria-live="polite" hidden>Observed paths · red positions are not live.</p>
+        <section id="flight-itinerary-panel" class="flight-itinerary-panel" aria-label="Published flight departure and arrival details">
+          <h3>Departure &amp; arrival details</h3>
+          <p class="history-note">Origin, destination and published times · no API key. Select an aircraft to prefill its callsign, choose its departure date, then press Look up flight. Nothing is looked up automatically.</p>
+          <p id="flight-itinerary-selection" class="history-note"></p>
+          <form id="flight-itinerary-form">
+            <label for="flight-itinerary-flight">Flight number or callsign</label>
+            <input id="flight-itinerary-flight" required maxlength="10" placeholder="e.g. BA117" autocomplete="off" spellcheck="false">
+            <label for="flight-itinerary-date">Flight date</label>
+            <input id="flight-itinerary-date" type="date" required>
+            <button type="submit" class="follow-button">Look up flight</button>
+          </form>
+          <div id="flight-itinerary-result" role="status" hidden></div>
+        </section>
+        <div id="followed-list" aria-live="polite"></div>
+        <div id="followed-focus-details"></div>
+        <p id="followed-detail-note" class="history-note" hidden></p>
+      </section>
+      <div id="area-search" class="search-wrap" hidden><svg><use href="#i-search"/></svg><input id="search" type="search" placeholder="Callsign, ICAO or country" aria-label="Search flights by callsign, ICAO address or country" autocomplete="off"><kbd>/</kbd></div>
+      <div class="filter-row" id="area-filters" aria-label="Flight filters" hidden><button class="filter active" data-filter="all" aria-pressed="true">All aircraft</button><button class="filter" data-filter="airborne" aria-pressed="false">In the air</button><button class="filter" data-filter="ground" aria-pressed="false">On ground</button></div>
+      <div class="airport-finder"><label for="airport-search">AIRPORT EXPLORER</label><div class="search-wrap airport-search-wrap"><svg aria-hidden="true"><use href="#i-airport"/></svg><input id="airport-search" type="search" maxlength="100" placeholder="Find airport · LHR, JFK, city…" aria-label="Find airport by name or code" autocomplete="off" aria-controls="airport-results"></div><div id="airport-results" class="airport-search-results" aria-label="Airport search results" hidden></div><p id="airport-layer-status" role="status">Large airports · zoom in for more</p></div>
+      <div class="list-heading"><span><span id="list-heading-label">IN THIS AREA</span> <span id="flight-count" class="count">0</span></span><label class="sort-label">Sort <select id="sort" aria-label="Sort aircraft"><option value="callsign">Callsign</option><option value="altitude">Altitude</option><option value="speed">Speed</option></select></label></div>
+      <div class="flight-list" id="flight-list" aria-label="Aircraft in the current map area"><div class="list-state"><span class="loading-ring"></span><h2>Looking up…</h2><p>Connecting to OpenSky Network.</p></div></div>
+      <div class="list-footer"><span class="status-dot" id="footer-dot"></span><span id="update-label">Waiting for flight data</span><button id="refresh-button" class="icon-button" title="Refresh flights" aria-label="Refresh flights"><svg><use href="#i-refresh"/></svg></button></div>
+      </div>
+      <section id="boat-panel" class="boat-panel" aria-label="Boat explorer" hidden>
+        <div class="sidebar-heading"><div class="eyebrow">THE WORLD, IN MOTION</div><h1>Explore the seas<span>.</span></h1><p>Observed boats. Shared voyages.</p></div>
+        <div class="tracking-modes" role="group" aria-label="Boat view"><button id="boat-nearby" class="filter active" aria-pressed="true">Nearby boats</button><button id="boat-saved" class="filter" aria-pressed="false">Followed boats</button><button id="boat-refresh" class="icon-button" aria-label="Refresh boats" title="Refresh boats"><svg><use href="#i-refresh"/></svg></button></div>
+        <div class="search-wrap"><svg><use href="#i-search"/></svg><input id="boat-search" type="search" maxlength="100" placeholder="Name, MMSI, callsign or destination" aria-label="Search observed boats" autocomplete="off"></div>
+        <form id="boat-mmsi-form" class="boat-finder"><label for="boat-mmsi">FIND A VESSEL WORLDWIDE BY MMSI</label><div class="trip-input"><input id="boat-mmsi" inputmode="numeric" pattern="[0-9]{9}" maxlength="9" placeholder="9-digit MMSI" aria-label="Vessel MMSI" required><button type="submit">Find vessel</button></div><button id="boat-save-mmsi" type="button" class="text-button">Save MMSI to followed boats</button><button id="boat-voyage-mmsi" type="button" class="text-button">Voyage details · no API key</button></form>
+        <p id="boat-mode-note" class="boat-note">AISStream live observations require a free server-side API key. No demo or last-known-position fallback.</p>
+        <p id="boat-history-note" class="boat-note" hidden></p>
+        <div id="boat-results" class="flight-list" aria-label="Boat results" aria-live="polite"></div>
+      </section>
+    </aside>
+    <section class="map-section" aria-label="Interactive aircraft map">
+      <div id="map" aria-label="Map showing current aircraft positions"></div>
+      <nav class="region-bar" aria-label="Jump to a region"><span class="region-label"><svg><use href="#i-globe"/></svg>EXPLORE</span><button class="region active" data-region="europe">Europe</button><button class="region" data-region="america">North America</button><button class="region" data-region="asia">Asia Pacific</button><button class="region" data-region="world">World</button></nav>
+      <div id="notice" class="notice" role="status" hidden><svg><use href="#i-info"/></svg><span id="notice-text"></span><button id="notice-close" class="icon-button" aria-label="Dismiss message"><svg><use href="#i-close"/></svg></button></div>
+      <div class="map-tools"><button id="locate-button" class="map-tool" title="Show my area" aria-label="Show my area"><svg><use href="#i-crosshair"/></svg></button><button id="airports-toggle" class="map-tool" title="Hide airport markers" aria-label="Toggle airport markers" aria-pressed="true"><svg><use href="#i-airport"/></svg></button><button id="followed-fullscreen" type="button" class="map-tool" title="Enter fullscreen" aria-label="Enter fullscreen" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg></button><div class="zoom-tools"><button id="zoom-in" class="map-tool" title="Zoom in" aria-label="Zoom in">+</button><button id="zoom-out" class="map-tool" title="Zoom out" aria-label="Zoom out">−</button></div></div>
+      <div class="map-legend"><span class="legend-aircraft">✈</span><span>Live aircraft</span><span class="legend-divider"></span><span class="legend-ground"></span><span>On ground</span><span class="legend-divider"></span><svg class="legend-airport"><use href="#i-airport"/></svg><span>Airports</span><span id="last-known-legend" hidden>🔴 Last-known aircraft · not live</span><span id="altitude-legend" class="altitude-legend" hidden><span>Historical trail altitude · gray = unknown</span><span class="altitude-scale" aria-hidden="true"></span><span class="altitude-labels"><span>0 km</span><span>5 km</span><span>10 km</span><span>15+ km</span></span></span></div>
+      <button id="mobile-toggle" class="mobile-toggle" aria-expanded="false">Show flights <span id="mobile-count">0</span></button>
+      <article id="airport-card" class="detail-card airport-card" aria-label="Selected airport" hidden></article>
+      <article id="boat-card" class="detail-card boat-card" aria-label="Selected vessel" hidden></article>
+      <article id="boat-voyage-card" class="detail-card boat-card" aria-label="Public vessel voyage details" hidden></article>
+      <article id="detail-card" class="detail-card" aria-label="Selected aircraft" hidden></article>
+      <div id="map-fallback" class="map-fallback" hidden><h2>The map couldn’t load</h2><p>Check your connection and reload the page. Flight data remains available in the list.</p></div>
+    </section>
+  </main>
+  <dialog id="about-dialog"><div class="dialog-heading"><span class="eyebrow">A WINDOW TO THE WORLD</span><button id="about-close" class="icon-button" aria-label="Close about"><svg><use href="#i-close"/></svg></button></div><h2>Real observations. Real perspective.</h2><p>Boat mode uses the free AISStream service with a backend-only API key. AIS positions expire after 180 seconds; timestamps and reported navigation status are shown without extrapolation. Search by name, callsign and reported destination covers received vessels; a nine-digit MMSI can subscribe to a vessel worldwide where coverage exists. Destination and ETA are AIS-reported reference data, not a verified route or schedule. Shared followed boats retain observed paths across gaps and restarts. Only a reported Moored state after observed underway starts one-hour arrival retention; anchoring, low speed and missing coverage do not. AISStream limits connections and target filters, not a daily credit budget; streams are shared across viewers and saved watches. No ports, marine weather, photos, radio feeds or historical voyages are invented when no verified source is connected.</p><p>My flight starts without live-position requests. Flight-number searches use ADSBDB recorded routes, not verified itineraries or date-specific aircraft assignments. Targeted positions come from <a href="https://www.adsb.lol/docs/open-data/api/" target="_blank" rel="noopener noreferrer">ADSB.lol (ODbL 1.0)</a>. Once matched, the watch stays with that aircraft's ICAO address, even if its callsign changes. It never confirms which future flight that aircraft will operate or predicts delays. Checks slow to once a minute without current positions; provider cooldowns can make them longer.</p><p>In Explore all, Waypoint displays aircraft positions from the <a href="https://opensky-network.org/" target="_blank" rel="noopener noreferrer">OpenSky Network</a>, a community-powered network of ADS-B receivers.</p><p>Explore frontends refresh live data every 15 seconds. Followed-flight views check shared backend state every 5 seconds without extra provider requests. Saved followed flights keep polling in the backend approximately every 15 seconds while airborne even when every tab is closed, with slower checks without current positions and provider cooldowns. The free feed is near-real-time, not instantaneous; coverage, latency, and daily quotas vary. Only snapshots and aircraft position/contact reports under 30 seconds old are shown. Failed updates clear aircraft in Explore and unsaved personal mode. Followed flights instead retains genuine last-known observations as red markers labeled not live, with their age; there is no demo data or predicted position. Aircraft also disappear when they leave the map or receiver coverage.</p><p>For published origin, destination, and departure/arrival times, open Followed flights outside fullscreen and use Departure &amp; arrival details, or the shortcut in the selected aircraft card. Choose the flight’s departure date and press Look up flight. This key-free FlightStats lookup runs only on submission; published schedules are reference data, not proof of the tracked aircraft’s assignment.</p><p>This is a position tracker, not a timetable: route, passenger, and airport information are not included in this free feed. ICAO country means the aircraft’s registration country, not its destination.</p><p>The Aircraft info tab combines aircraft identity and callsign-operator reference data from <a href="https://www.adsbdb.com/" target="_blank" rel="noopener noreferrer">ADSBDB</a> through the backend. This directory data is not live telemetry and may be incomplete or outdated. Current destinations are left unavailable rather than inferred from an unverified route mapping.</p><p>Positions are not extrapolated. Unsaved previews keep at most 80 selected-aircraft trail points in browser memory. Saved followed flights instead record an observed historical path in backend storage, shared across all frontends and retained through coverage gaps. After the backend first observes the aircraft airborne, a fresh ground report stops polling and starts one-hour retention; the recording is then deleted. Saved paths begin with backend observations after saving, are bounded and may be downsampled, and are never presented as current positions. Removing a shared recording affects all frontends. Map data and tiles are provided by OpenStreetMap contributors.</p><p>Airport locations and search use a bundled public-domain <a href="https://ourairports.com/data/" target="_blank" rel="noopener noreferrer">OurAirports</a> reference snapshot. Airport arrivals/departures are dated historical OpenSky observations, require eligible API credentials, and are processed overnight. They are not live schedules. Times are first/last observed rather than confirmed gate or runway times.</p><p>Airport Weather uses key-free <a href="https://aviationweather.gov/" target="_blank" rel="noopener noreferrer">NOAA Aviation Weather Center</a> METAR reports, requested through the backend. The tab shows the actual station and observation time, independent of historical flight dates. Reports 90 minutes old or older are hidden. Weather is observed, not instantaneous or a forecast; no modeled or nearby-station fallback is used.</p><p>Aircraft photographs are ICAO-matche</p>d reference thumbnails from <a href="https://airport-data.com/" target="_blank" rel="noopener noreferrer">Airport-Data.com</a>, with photographer credit and original-page links. They are not live images or proof of current livery. Images load directly from the source; no stock replacements are used.</p><p>Airport ATC radio links</p> to public LiveATC directory searches; coverage and availability are unverified. In-app audio requires locally configured feeds with explicit permission confirmation. Nothing plays automatically, streams may be delayed, and switching away disconnects playback. Check local law and provider terms before listening.</p><div class="dialog-foot">For exploration only. Not for navigation or safety-critical use.</div></dialog>
+  <noscript><div class="no-js">JavaScript is required to display the live flight map.</div></noscript>
+</body>
+</html>
